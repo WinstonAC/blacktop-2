@@ -2,7 +2,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="theme-color" content="#102924"><meta name="apple-mobile-web-app-capable" content="yes">
-<title>Blacktop • Check-in</title><link rel="icon" href="ball.svg"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'"><title>Blacktop • Check-in</title><link rel="icon" href="ball.svg"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f3eb;color:#102924;font:17px/1.45 system-ui,sans-serif}header{background:#102924;color:white}header div,main{width:min(100%,650px);margin:auto;padding:16px}header div,.row{display:flex;align-items:center;gap:10px;justify-content:space-between}header strong{display:flex;align-items:center;font-size:21px;letter-spacing:-1px}small,b,footer{font:bold 13px/1.45 monospace;letter-spacing:.4px}header small{color:#ffb475}article{background:white;border:1px solid #dedfd6;padding:clamp(16px,4vw,32px);border-radius:20px;margin-top:16px;overflow-wrap:anywhere}h1{font-size:clamp(30px,6vw,40px);line-height:1.1;letter-spacing:-1.4px;margin:10px 0 16px}h2{font-size:20px}p{margin:10px 0;color:#415850}button,input:not([type=checkbox]),select{font:inherit;color:inherit;min-height:52px;width:100%;padding:12px;border:1px solid #87978e;border-radius:11px;background:white;margin:6px 0}button{cursor:pointer;font-weight:700;touch-action:manipulation}button:disabled{opacity:.55}button.primary{background:#ff984e;border-color:#ff984e;margin-top:18px}button.link{border:none;background:transparent;text-decoration:underline;font-size:15px}.row button{flex:1}.on{background:#102924;color:white}label{display:block;font-weight:600;margin-top:10px}label.check{display:flex;gap:12px;align-items:center;min-height:54px}input[type=checkbox]{flex:none;width:26px;min-height:26px;height:26px;accent-color:#155846}.box,.notice{background:#e8f2ec;padding:14px;border-radius:12px;margin:12px 0}.notice{background:#ffedcf;font-size:15px}footer{text-align:center;margin:18px}#msg{position:sticky;bottom:10px;background:#102924;color:white;border-radius:12px;padding:14px}#msg:empty{display:none}canvas{display:block;width:min(100%,340px);margin:auto;image-rendering:pixelated}.stat{flex:1;background:#e8f2ec;padding:12px;border-radius:10px;font-size:14px}.stat strong{font-size:32px;display:block}.rule{padding:14px 0;border-bottom:1px solid #dce4da}details{padding:12px 0}summary{cursor:pointer;font-weight:bold}button:focus-visible,input:focus,select:focus{outline:3px solid teal;outline-offset:2px}a{color:inherit}
 
@@ -23,19 +23,14 @@ details{padding:4px 0}
 @media(min-width:700px){main{padding-top:28px}label.check{max-width:480px}.stat{padding:16px}}
 </style></head><body>
 <header><div><strong><img src="ball.svg" width="44" alt="">BLACKTOP</strong><small>WINTER 26 / 27</small></div></header>
-<main><article>
-<b>CHECK-IN PROJECT ONLY</b><h1>Update player check-in</h1><ol>
-<li>Copy the script below. Open the existing <strong>Live.gs</strong> in Blacktop Basketball Check-In.</li>
-<li>Click inside the code, select all (⌘A on Mac) and paste (⌘V). Save. Leave Attendance.gs and Code.gs alone.</li>
-<li>Run <strong>checkLiveSetup</strong>. After PASS, choose Deploy → Manage deployments → pencil → New version → Deploy. Keep access private.</li></ol>
-<button class="primary" disabled id="copy">Copy Live.gs</button><p id="status" role="status"></p>
-<textarea spellcheck="false" aria-label="Live.gs" id="source" readonly style="width:100%;height:180px;font-size:16px"></textarea>
-<p><a href="./">Back to check-in</a></p></article>
-<script>
-const box=document.getElementById('source'),button=document.getElementById('copy'),msg=document.getElementById('status');
-fetch('Live.gs.txt?v=3',{cache:'no-store'}).then(r=>r.text()).then(s=>{
- if(!s.startsWith('function fail_')||!s.includes('function checkLiveSetup()')||!s.includes('Choose a Saturday'))throw Error()
- box.value=s;button.disabled=false
-}).catch(()=>msg.textContent='Unable to load. Reload this page.')
-button.onclick=async()=>{try{await navigator.clipboard.writeText(box.value);msg.textContent='Copied. Paste into Live.gs.'}catch{box.focus();box.select();msg.textContent='Press Command+C or Ctrl+C to copy the selected code.'}}
-</script><footer>BLACKTOP BASKETBALL · JACKSONVILLE</footer></main></body></html>
+<main><article><b>ORGANIZER ONLY</b><h1>Connect check-in</h1>
+<p>Use the existing Blacktop Basketball Check-In project. Leave registration and spreadsheet sharing unchanged.</p>
+<button id="copy" class="primary" disabled>Copy Live.gs</button><p role="status" id="status"></p>
+<ol>
+<li>In <strong>Live.gs</strong>, click inside the editor, select all, paste and save. Leave Code.gs and Attendance.gs alone.</li>
+<li>Run <strong>checkLiveSetup</strong>. It checks the headers and adds a <strong>BT Devices</strong> tab. It leaves attendance unchanged. Continue after PASS. Make sure this check-in project has only one doPost and one doGet, both in Live.gs.</li>
+<li>Choose Deploy → Manage deployments → pencil → New version. Set Execute as to <strong>Me</strong> and Who has access to <strong>Anyone</strong> for this updated check-in script only. Click Deploy. The script verifies each browser before returning any names or saving attendance. Keep the spreadsheet private.</li>
+<li>Open the same Blacktop check-in link on each phone. On first use, tap Attendance dashboard to see its device ID. Copy that ID into column A of BT Devices, add a label in B, and tick Approved in C. Tap Attendance dashboard again to verify the connection without checking anyone in.</li></ol>
+<p>Approve only supervised devices you recognize. An approved device has access to player and guardian lookup, attendance and the dashboard. Untick Approved to revoke it. Use the same browser each time. Clearing browser data may require approval again.</p>
+<details><summary>View code</summary><textarea id="source" readonly style="width:100%;height:160px" aria-label="Live.gs"></textarea></details>
+<p><a href="./">Player check-in →</a></p></article></main><script src="setup.js?v=7"></script></body></html>
