@@ -15,7 +15,7 @@ const person=p=>esc(p.first+' '+p.last);
 const list=()=>players.map(p=>'<div class="rule"><strong>'+person(p)+'</strong><br>'+esc(p.division)+(p.walk?' · Review needed':'')+'</div>').join('');
 function resetClock(){
  clearTimeout(timer);
- if(token||demo||family)timer=setTimeout(()=>{if(family)finish('Session ended');else if(players.length||requestId)start();else login()},players.length||family||requestId?120000:900000);
+ if(token||demo||family)timer=setTimeout(()=>{if(family)finish('Session ended');else if(players.length||requestId)start();else openDesk()},players.length||family||requestId?120000:900000);
 }
 function view(title,body,tag='FRONT DESK'){
  epoch++;clearInterval(poll);$('msg').textContent='';
@@ -23,28 +23,27 @@ function view(title,body,tag='FRONT DESK'){
  app.innerHTML='<article><b>'+esc(tag)+'</b><h1>'+esc(title)+'</h1>'+body+'</article>';
  window.scrollTo(0,0);resetClock()
 }
-function login(){
- demo=admin=false;token=endpoint=family=requestId='';players=[];clearTimeout(timer);
- view('Player check-in','<p>Staff, use your private access code to open the desk.</p><form id="login">'+field('Staff access code','key','password')+submit('Open front desk')+'</form>'+btn('Try a practice check-in','demo')+'<details><summary>Save to your home screen</summary><p>On Samsung or Android, open the browser menu and choose Add to Home screen or Install app. On iPhone, open in Safari and choose Share, then Add to Home Screen.</p></details><p>Families, please see the volunteer at the desk.</p><a href="../">Winter registration ↗</a>')
+function openDesk(){
+ demo=admin=true;token=endpoint=family=requestId='';players=[];clearTimeout(timer);start()
 }
 function start(){
  players=[];requestId='';
  const open=dates.includes(day());
  view('Find a player',(open?'':'<div class="notice">No check-in today. Sessions run Saturdays, Dec 5 through Mar 13.</div>')+
  (demo?'<p>Try <strong>Alex Rivers</strong>, then add <strong>Jamie Rivers</strong> as a sibling. Or try <strong>Sam Lee</strong>.</p>':'')+
- (open?'<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Add a walk-in','walk'):'')+
- (admin?btn('Attendance dashboard','report'):'')+btn(demo?'Exit practice':'Lock desk','lock','link'),label(day())+' · ET')
+ (open?'<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Guest / Walk-in','walk'):'')+
+ (admin?btn('Attendance dashboard','report'):'')+'<details class="save"><summary>Save to home screen</summary><p>Samsung or Android: open the browser menu and choose Add to Home screen or Install app. On iPhone, use Safari, tap Share, then Add to Home Screen.</p></details><a class="registration" href="../">Winter registration ↗</a>',label(day())+' · ET')
 }
 function sibling(){
  view('Add a sibling',list()+'<form id="find">'+field('Sibling’s first name','first')+field('Last name','last')+submit('Find sibling')+'</form>'+btn('Back','confirm'))
 }
 function walk(){
- view('Add a walk-in','<p>Staff must review this arrival against registration. It does not register a player.</p><form id="walk">'+field('Player’s first name','first')+field('Last name','last')+'<label>Division<select id="division" required><option value="">Choose division</option>'+group.map(g=>'<option>'+g+'</option>').join('')+'</select></label>'+submit('Continue')+'</form>'+btn('Cancel','start'))
+ view('Guest / Walk-in','<p>Staff must review this arrival against registration. It does not register a player.</p><form id="walk">'+field('Player’s first name','first')+field('Last name','last')+'<label>Division<select id="division" required><option value="">Choose division</option>'+group.map(g=>'<option>'+g+'</option>').join('')+'</select></label>'+submit('Continue')+'</form>'+btn('Cancel','start'))
 }
 function confirmScreen(){
  const g=players[0]?.guardian,known=g&&players.every(p=>p.guardian===g)&&!g.includes('&')&&g.trim().includes(' ');
  view('Confirm drop-off',list()+(!family&&!players[0].walk&&players.length<8?btn('+ Add sibling','sibling','link'):'')+
- '<form id="sign">'+(known?'<label class="check"><input type="checkbox" id="other">I’m someone other than '+esc(g)+'</label>':'')+
+ '<form id="sign">'+(known?'<label class="check"><input type="checkbox" id="other"><span>I’m someone other than '+esc(g)+'</span></label>':'')+
  '<div id="names">'+field('Your first name','af')+field('Your last name','al')+'</div><label class="check"><input type="checkbox" id="agree" required><span id="statement"></span></label>'+submit('Check in '+(players.length===1?'player':players.length+' players'))+'</form>'+
  (!family&&!players[0].walk?btn('Use parent’s phone · QR','qr'):'')+(!family?btn('Cancel and start over','start','link'):''),label(day())+' · ET')
  function change(){
@@ -63,9 +62,9 @@ function finish(s){
 function report(rows,d){
  const arrived=rows.filter(p=>p.days.includes(d)),missing=rows.filter(p=>!p.days.includes(d)&&!p.walk),walks=arrived.filter(p=>p.walk);
  const stat=(n,s)=>'<div class="stat"><strong>'+n+'</strong>'+s+'</div>';
- view('Attendance','<label>Session<select id="session">'+dates.map(x=>'<option value="'+x+'" '+(x===d?'selected':'')+'>'+label(x)+'</option>').join('')+'</select></label><div class="row">'+stat(arrived.length,'Arrivals')+stat(missing.length,'Unmarked')+stat(walks.length,'Walk-ins')+'</div><h2>Arrivals by division</h2>'+
- [...new Set([...group,...rows.map(p=>p.division||'Unassigned')])].map(g=>'<div class="row rule">'+esc(g)+'<strong>'+arrived.filter(p=>(p.division||'Unassigned')===g).length+'</strong></div>').join('')+
- [['Checked in',arrived],['No check-in recorded',missing],['Walk-ins for review',walks]].map(([t,a])=>'<details><summary>'+t+' ('+a.length+')</summary>'+a.map(p=>'<div class="rule">'+person(p)+' · '+esc(p.division)+'</div>').join('')+'</details>').join('')+
+ view('Attendance','<label>Session<select id="session">'+dates.map(x=>'<option value="'+x+'" '+(x===d?'selected':'')+'>'+label(x)+'</option>').join('')+'</select></label><div class="row">'+stat(arrived.length,'Arrivals')+stat(missing.length,'Unmarked')+stat(walks.length,'Guests')+'</div><h2>Arrivals by division</h2>'+
+ [...new Set([...group,...rows.map(p=>p.division||'Unassigned')])].map(g=>'<div class="division rule">'+esc(g)+'<strong>'+arrived.filter(p=>(p.division||'Unassigned')===g).length+'</strong></div>').join('')+
+ [['Checked in',arrived],['No check-in recorded',missing],['Guests / Walk-ins for review',walks]].map(([t,a])=>'<details><summary>'+t+' ('+a.length+')</summary>'+(a.length?a.map(p=>'<div class="player rule"><span class="mark" aria-hidden="true">'+(a===missing?'○':'✓')+'</span><span>'+person(p)+' · '+esc(p.division)+'</span></div>').join(''):'<p>No players in this group.</p>')+'</details>').join('')+
  '<p>Unmarked includes late registrations and any paper attendance still awaiting review.</p>'+btn('Refresh totals','report')+btn('Back to desk','start','primary'),'DIRECTOR VIEW')
  $('session').onchange=()=>{reportDay=$('session').value;handle('report')}
 }
@@ -104,11 +103,6 @@ async function handle(a){
  $('msg').textContent='Please wait…';app.querySelectorAll('button').forEach(b=>b.disabled=true)
  try{
  switch(a){
- case 'login':{
- const v=val('key').split(':');if(v.length!==2||!validEndpoint(v[0])||!/^[a-f0-9]{64}$/.test(v[1]))throw Error('Paste the full staff code supplied by the director.');
- [endpoint,token]=v;admin=(await call('open')).admin;start();break}
- case 'demo':demo=admin=true;token=endpoint='';start();break;
- case 'lock':login();break;
  case 'start':if(requestId&&!demo)await call('cancel',{requestId});start();break;
  case 'find':{
  const p=await call('lookup',pair('first','last'));
@@ -138,9 +132,9 @@ function validEndpoint(s){return /^[A-Za-z0-9_-]{25,150}$/.test(s)}
 app.addEventListener('submit',e=>{e.preventDefault();handle(e.target.id==='walk'?'new':e.target.id)});
 app.addEventListener('click',e=>{if(e.target.dataset.act)handle(e.target.dataset.act)});
 app.addEventListener('input',resetClock);
-window.addEventListener('pageshow',e=>{if(e.persisted)login()});
+window.addEventListener('pageshow',e=>{if(e.persisted)openDesk()});
 const frag=location.hash.slice(1);if(frag)history.replaceState(null,'',location.pathname);
 if(frag==='practice'){demo=true;family='example';players=[samples[0]];confirmScreen()}
 else if(frag&&validEndpoint(frag.split(':')[0])&&/^[a-f0-9]{64}$/.test(frag.split(':')[1])){
  [endpoint,family]=frag.split(':');view('Family check-in','<p>Checking your invitation…</p>','DROP-OFF');handle('remote')
-}else login();
+}else openDesk();
