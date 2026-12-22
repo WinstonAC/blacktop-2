@@ -1,7 +1,7 @@
 'use strict';
 const el=id=>document.getElementById(id);
-fetch('Live.gs.txt?v=8',{cache:'no-store'}).then(r=>r.text()).then(s=>{
- if(!s.includes('function receive_(')||!s.includes('function doPost('))throw Error();
+fetch('Live.gs.txt?v=9',{cache:'no-store'}).then(r=>r.text()).then(s=>{
+ if(!s.includes('function deskRequest_(')||!s.includes('function doPost('))throw Error();
  el('source').value=s;el('copy').disabled=false
 }).catch(()=>el('status').textContent='Reload to get the updated script.');
 el('copy').onclick=async()=>{

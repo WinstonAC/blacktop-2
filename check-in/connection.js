@@ -8,8 +8,8 @@ const blacktopConnection=(()=>{
    const res=await fetch(endpoint,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...data,action}),signal:controller.signal});
    if(!res.ok)throw Error();
    response=await res.json();
-   if(response?.version!==8)throw Error();
-  }catch{throw Error(action==='save'?'Save status unknown. Check attendance before trying again.':'The attendance sheet is unavailable. No check-in was sent. Please see the volunteer.')}
+   if(response?.version!==9)throw Error();
+  }catch{throw Error(action==='save'?'Save status unknown. Check attendance before trying again.':'The check-in service did not respond. No attendance was sent.')}
   finally{clearTimeout(timer)}
   if(response.error)throw Error(response.error);
   return response.result
