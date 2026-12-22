@@ -4,7 +4,16 @@ function registrationTab_(){
  if(!sheet)fail_('Cannot locate Sheet1.')
  return sheet
 }
+const dashboardBase_='https://winstonac.github.io/blacktop-2/check-in/dashboard/#'
 function checkLiveSetup(){
+ verifySheet_()
+ const store=PropertiesService.getScriptProperties()
+ if(!store.getProperty('PARENTS_DASHBOARD')){
+  store.setProperty('PARENTS_DASHBOARD',dashboardBase_+(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,''))
+ }
+ console.log('Your private link is in Project Settings under Script Properties, PARENTS_DASHBOARD.')
+}
+function verifySheet_(){
  if(BLACKTOP.testMode!==false)fail_('Change testMode to false in Attendance.gs before deploying.')
  roster_()
  registry_()
@@ -43,7 +52,8 @@ function deskRequest_(x){
 
  const p=match_(roster_(),x);delete p.row;delete p.id;return p
  }
- if(x.action==='report'){
+ if(x.action==='privateReport'){
+  if(typeof x.access!=='string'||!/^[a-f0-9]{64}$/.test(x.access)||PropertiesService.getScriptProperties().getProperty('PARENTS_DASHBOARD')!==dashboardBase_+x.access)fail_('Private dashboard.')
   if(!dates_().includes(x.day))fail_('Choose a session.')
   return report_().filter(r=>!r.walk||r.days.includes(x.day)).map(r=>({
    first:r.first,last:r.last.slice(0,1)+'.',division:r.division,walk:!!r.walk,days:r.days.filter(d=>d===x.day)
@@ -175,9 +185,10 @@ function doPost(e){
  try{
   if(!e||!e.postData||e.postData.contents.length>12000)return reply_({error:'Invalid request.'})
   const x=JSON.parse(e.postData.contents)
-  if(x.action==='verify'){checkLiveSetup();return reply_({result:'connected'})}
-  if(!['lookup','report','save'].includes(x.action))return reply_({error:'Invalid request.'})
-  return reply_({result:deskRequest_(x)})
+  if(x.action==='verify'){verifySheet_();return reply_({result:'connected'})}
+  if(x.action==='privacyStatus')return reply_({result:'private-report-v1'})
+  if(!['lookup','privateReport','save'].includes(x.action))return reply_({error:'Invalid request.'})
+  const value=deskRequest_(x);return reply_({result:x.action==='save'?(x.players[0].walk?'Guest check-in received':'Check-in received'):value})
  }catch(err){
   const m=String(err.message||'')
   return reply_({error:/^(Check spelling|Multiple matches|Review player details|Check the player and division|Name already on file|Check player, adult|Please confirm the session|Choose a completed|Confirm the adult|Review existing|Adult differs)/.test(m)?m:'Could not verify the request. Check the sheet before trying again.'})

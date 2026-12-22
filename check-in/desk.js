@@ -7,7 +7,7 @@ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).f
 const label=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
 const samples=[];
 const divisions='<label>Division<select id="division" required><option value="">Choose division</option>'+group.map(g=>'<option>'+g+'</option>').join('')+'</select></label>';
-let demo=false,admin=false,token='',endpoint='',family='',players=[],timer,poll,busy=false,epoch=0,requestId='',reportDay='';
+let demo=false,admin=false,token='',endpoint='',family='',players=[],timer,poll,busy=false,epoch=0,requestId='';
 let sessionDate=""; const day=()=>sessionDate;
 const btn=(title,action,cls='')=>'<button type="button" class="'+cls+'" data-act="'+action+'">'+title+'</button>';
 const submit=s=>'<button class="primary" type="submit">'+s+'</button>';
@@ -29,7 +29,7 @@ function openDesk(){
 function start(){
  players=[];requestId='';
  sessionDate=dates.includes(today())?today():'';
- view('Player check-in','<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Guest / Walk-in','walk')+btn('Attendance dashboard','report'),label(today())+' · ET')
+ view('Player check-in','<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Guest / Walk-in','walk'),label(today())+' · ET')
 }
 function sibling(){
  view('Add a sibling',list()+'<form id="find">'+field('Sibling’s first name','first')+field('Last name','last')+(demo?divisions:'')+submit(demo?'Continue':'Find sibling')+'</form>'+btn('Back','confirm'))
@@ -60,22 +60,12 @@ function confirmScreen(){
  $('when').onchange=change;change()
 }
 function finish(s){
- const remote=!!family;
  players=[];requestId='';family='';
- view(s,remote?'<p>Return to the front desk. You may close this page.</p>':btn('Next family','start','primary'),'BLACKTOP BASKETBALL');
- clearTimeout(timer);if(!remote)timer=setTimeout(start,6000)
-}
-function report(rows,d){
- const arrived=rows.filter(p=>p.days.includes(d)),missing=rows.filter(p=>!p.days.includes(d)&&!p.walk),walks=arrived.filter(p=>p.walk);
- const stat=(n,s)=>'<div class="stat"><strong>'+n+'</strong>'+s+'</div>';
- view('Attendance',btn('Back to player check-in','start','primary')+'<label>Session<select id="session">'+dates.map(x=>'<option value="'+x+'" '+(x===d?'selected':'')+'>'+label(x)+'</option>').join('')+'</select></label><div class="row">'+stat(arrived.length,'Arrivals')+stat(missing.length,'Not checked in')+stat(walks.length,'Guests')+'</div><h2>Arrivals by division</h2>'+
- [...new Set([...group,...rows.map(p=>p.division||'Unassigned')])].map(g=>'<div class="division rule">'+esc(g)+'<strong>'+arrived.filter(p=>(p.division||'Unassigned')===g).length+'</strong></div>').join('')+
- [['Checked in',arrived],['No check-in recorded',missing],['Guests / Walk-ins for review',walks]].map(([t,a])=>'<details><summary>'+t+' ('+a.length+')</summary>'+(a.length?a.map(p=>'<div class="player rule"><span class="mark" aria-hidden="true">'+(a===missing?'○':'✓')+'</span><span>'+person(p)+' · '+esc(p.division)+'</span></div>').join(''):'<p>No players in this group.</p>')+'</details>').join('')+
- '<p>This count includes late registrations and any paper attendance still awaiting review.</p>'+btn('Refresh totals','report')+btn('Back to player check-in','start','primary'),'DIRECTOR VIEW')
- $('session').onchange=()=>{reportDay=$('session').value;handle('report')}
+ view('You’re all set!', '<p role="status">Thank you for checking in.</p><p class="box">'+esc(s)+'</p>'+btn('Next family','start','primary'),'BLACKTOP BASKETBALL');
+ clearTimeout(timer);timer=setTimeout(start,10000)
 }
 function api(action,x={}){
- return blacktopConnection.request(action,{test:false,day:action==='report'?reportDay:day(),...x})
+ return blacktopConnection.request(action,{test:false,day:day(),...x})
 }
 async function handle(a){
  if(busy)return;busy=true;const ver=epoch;
@@ -100,7 +90,6 @@ async function handle(a){
  const alt=!$('other')||$('other').checked;
  const adult=alt?Object.values(pair('af','al')).join(' '):players[0].guardian;
  const msg=await call('save',{players,adult,historical:day()!==today(),role:day()!==today()?'Staff record':alt?'Other adult':'Guardian',confirm:$('agree').checked});finish(msg+' · '+label(day()));break}
- case 'report':reportDay=reportDay||dates.filter(x=>x<=today()).pop()||dates[0];report(await call('report'),reportDay);break;
 } }catch(e){if(ver===epoch)$('msg').textContent=e.name==='TypeError'||e.name==='TimeoutError'||e.name==='SyntaxError'?'Connection interrupted. Check attendance before retrying.':e.message}
  finally{busy=false;app.querySelectorAll('button,select,input').forEach(b=>b.disabled=false);if($('msg').textContent==='Please wait…')$('msg').textContent=''}
 }
