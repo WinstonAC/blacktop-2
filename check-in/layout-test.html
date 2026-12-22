@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Blacktop · Layout checks</title>
+<style>body{font:16px system-ui}iframe{border:1px solid #ddd;display:block}pre{font-size:14px}</style>
+<h1>Check-in layout tests</h1><p>Fictional records only. Width, horizontal overflow, checkbox width and gap to label in pixels.</p><pre id="out"></pre>
+<script>
+async function test(w){
+const frame=document.createElement('iframe');frame.width=w;frame.height=850;frame.title=w+' px';
+const ready=new Promise(resolve=>frame.onload=resolve);
+frame.src='./index.html?layout=1';document.body.append(frame);await ready;
+const d=frame.contentDocument, pick=s=>d.querySelector(s), click=a=>pick('[data-act="'+a+'"]').click(),tick=()=>new Promise(r=>setTimeout(r,40));
+const log=screen=>{
+const c=pick('#agree'),s=pick('#statement');
+const diff=d.documentElement.scrollWidth-d.documentElement.clientWidth;
+document.getElementById('out').textContent+=w+' '+screen+' overflow '+diff+(c?' | checkbox '+c.offsetWidth+' | gap '+Math.round(s.getBoundingClientRect().left-c.getBoundingClientRect().right):'')+'\n'
+};
+if(pick('[data-act=demo]'))click('demo');await tick();
+if(!d.body.innerText.includes('Practice mode'))throw Error('Requires practice mode');
+log('desk');click('report');await tick();log('dashboard');click('start');await tick();
+pick('#first').value='Alex';pick('#last').value='Rivers';pick('#find button').click();await tick();log('confirmation');
+}
+(async()=>{for(const w of [320,360,390,768,1024,1440])await test(w)})()
+</script></html>
