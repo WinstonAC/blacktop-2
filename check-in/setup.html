@@ -23,14 +23,12 @@ details{padding:4px 0}
 @media(min-width:700px){main{padding-top:28px}label.check{max-width:480px}.stat{padding:16px}}
 </style></head><body>
 <header><div><strong><img src="ball.svg" width="44" alt="">BLACKTOP</strong><small>WINTER 26 / 27</small></div></header>
-<main><article><b>ORGANIZER ONLY</b><h1>Connect check-in</h1>
-<p>Use the existing Blacktop Basketball Check-In project. Leave registration and spreadsheet sharing unchanged.</p>
+<main><article><b>ORGANIZER ONLY</b><h1>Connect the check-in form</h1>
 <button id="copy" class="primary" disabled>Copy Live.gs</button><p role="status" id="status"></p>
-<ol>
-<li>In <strong>Live.gs</strong>, click inside the editor, select all, paste and save. Leave Code.gs and Attendance.gs alone.</li>
-<li>Run <strong>checkLiveSetup</strong>. It checks the headers and adds a <strong>BT Devices</strong> tab. It leaves attendance unchanged. Continue after PASS. Make sure this check-in project has only one doPost and one doGet, both in Live.gs.</li>
-<li>Choose Deploy → Manage deployments → pencil → New version. Set Execute as to <strong>Me</strong> and Who has access to <strong>Anyone</strong> for this updated check-in script only. Click Deploy. The script verifies each browser before returning any names or saving attendance. Keep the spreadsheet private.</li>
-<li>Open the same Blacktop check-in link on each phone. On first use, tap Attendance dashboard to see its device ID. Copy that ID into column A of BT Devices, add a label in B, and tick Approved in C. Tap Attendance dashboard again to verify the connection without checking anyone in.</li></ol>
-<p>Approve only supervised devices you recognize. An approved device has access to player and guardian lookup, attendance and the dashboard. Untick Approved to revoke it. Use the same browser each time. Clearing browser data may require approval again.</p>
+<ol><li>In Blacktop Basketball Check-In, select <strong>Live.gs</strong>. Select all of the code in that file, paste and save. Leave Attendance.gs, Code.gs and registration alone.</li>
+<li>Run <strong>checkLiveSetup</strong>. After PASS, choose Deploy → Manage deployments → pencil → New version. Update the existing check-in deployment. Set Execute as to <strong>Me</strong> and Who has access to <strong>Anyone</strong>. Deploy. Keep the Google Sheet private.</li>
+<li>Tap the button below to check the connection without recording attendance.</li></ol>
+<button id="verify">Check connection</button><p id="result" role="status"></p>
+<p>Anyone with the link can submit. Check BT Log and BT Walk-ins for entries needing review. The public form cannot retrieve roster or guardian details.</p>
 <details><summary>View code</summary><textarea id="source" readonly style="width:100%;height:160px" aria-label="Live.gs"></textarea></details>
-<p><a href="./">Player check-in →</a></p></article></main><script src="setup.js?v=7"></script></body></html>
+<p><a href="./">Player check-in →</a></p></article></main><script src="connection.js?v=8"></script><script src="setup.js?v=8"></script></body></html>

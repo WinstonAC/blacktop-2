@@ -4,28 +4,9 @@ function registrationTab_(){
  if(!sheet)fail_('Cannot locate Sheet1.')
  return sheet
 }
-function deviceSheet_(create){
- const book=book_()
- const header=['Device ID','Name','Approved']
- let t=book.getSheetByName('BT Devices')
- if(!t&&create){
-  t=book.insertSheet('BT Devices')
-  t.getRange(1,1,1,3).setValues([header]).setFontWeight('bold').setBackground('#102924').setFontColor('#ffffff')
-  t.setFrozenRows(1)
-  t.getRange('A2:A51').setNumberFormat('@')
-  t.setColumnWidth(1,315)
-  t.setColumnWidth(2,160)
-  t.getRange('C2:C51').insertCheckboxes()
- }
- if(!t||t.getRange(1,1,1,3).getDisplayValues()[0].join('|')!==header.join('|'))fail_('Check BT Devices headers.')
- return t
-}
-function approved_(fingerprint){
- return deviceSheet_(false).getRange(2,1,50,3).getValues().some(row=>row[2]===true&&String(row[0]).toLowerCase().replace(/[\s-]/g,'')===fingerprint)
-}
 function checkLiveSetup(){
  if(BLACKTOP.testMode!==false)fail_('Change testMode to false in Attendance.gs before deploying.')
- roster_()
+
  registry_()
  const b=book_()
  for(const [name,cols] of [['BT Log',8],['BT Walk-ins',7]]){
@@ -33,53 +14,8 @@ function checkLiveSetup(){
  if(!t||!t.getLastRow())fail_('Missing tab or headers: '+name)
  const expected=cols===8?['Date ET','Time ET','First','Last','Division','Adult signing','Role','Confirmed']:['Date ET','Time ET','First','Last','Division','Adult signing','Status'];if(t.getLastColumn()<cols||t.getRange(1,1,1,cols).getDisplayValues()[0].map(key_).join('|')!==expected.map(key_).join('|'))fail_('Check headers on '+name)
  }
- deviceSheet_(true)
- console.log('PASS: Sheet1, 15 paired dates and attendance logs. BT Devices ready. No attendance changed.')
-}
-function roster_(){
- const s=registrationTab_();
- const h=s.getRange(1,1,1,s.getLastColumn()).getDisplayValues()[0].map(key_);
- function col(re,optional=false){
- const matches=h.map((v,i)=>re.test(v)?i+1:0).filter(Boolean);
- if(matches.length>1||(!optional&&!matches.length))fail_('Check missing or repeated headers: '+re.source);
- return matches[0]||0
- }
 
- return {s,cols:[col(/^(player|players|child)?firstname$/),col(/^(player|players|child)?lastname$/),col(/^(age|player)?division$/),col(/^(parentname|parentguardianname|parentorguardianname|guardianname|nameofparentguardian)$/),col(/^(blacktop)?registrationid$/,true)],test:col(/^testcheckin$/,true)}
-}
-function match_(r,x){
- const n=r.s.getLastRow()-1;
- if(n<1)fail_('No registrations found.');
- const names=r.cols.slice(0,2).map(c=>r.s.getRange(2,c,n,1).getDisplayValues());
- const found=names[0].map((f,i)=>key_(f[0])===key_(x.first)&&key_(names[1][i][0])===key_(x.last)?i+2:0).filter(Boolean);
- if(!key_(x.first)||!key_(x.last)||found.length!==1)fail_(found.length?'Multiple matches. Ask the director to review.':'Check spelling. Choose Guest / Walk-in if the player is unregistered.');
- const row=found[0];
- const [first,last,division,guardian,id]=r.cols.map(c=>c?r.s.getRange(row,c).getDisplayValues()[0][0].trim():'');
- return {row,first,last,division,guardian,id}
-}
-function deskRequest_(x){
- if(BLACKTOP.testMode!==false||x.test!==false)fail_('Reopen the desk to refresh the mode.');
- if(x.action==='lookup'){
-
- const p=match_(roster_(),x);delete p.row;delete p.id;return p
- }
- if(x.action==='report')return report_()
- if(x.action!=='save'||!dates_().includes(x.day)||x.day>date_())fail_('Choose a completed session or today.');
- if(x.day!==date_()?(x.historical!==true||x.role!=='Staff record'):x.role==='Staff record')fail_('Please confirm the session date again.');
- return lock_(()=>{
- if(!Array.isArray(x.players)||!x.players.length||x.players.length>8)fail_('Check player list.');
- if(x.players.length===1&&x.players[0].walk){
- tab_('BT Walk-ins',['Date ET','Time ET','First','Last','Division','Adult signing','Status']);
- return walk_(x.players[0],x)
- }
- const r=roster_()
- for(const q of x.players){
- const p=match_(r,q);
- if(q.guardian!==p.guardian||q.division!==p.division||!p.division||q.walk)fail_('Review player details.')
- }
- tab_('BT Log',['Date ET','Time ET','First','Last','Division','Adult signing','Role','Confirmed'])
- return x.players.map(q=>single_({...q,adult:x.adult,role:x.role,day:x.day,confirm:x.confirm})).join(' · ')
- })
+ console.log('PASS: Sheet1, 15 paired dates and attendance logs. No attendance changed.')
 }
 const zone='America/New_York'
 function book_(){return getBlacktopSheet_().getParent()}
@@ -111,27 +47,7 @@ function registry_(init=false){
 }
 function source_(){return registry_().entries.map(e=>e.p)}
 function id_(r){return key_(r[0])+'|'+key_(r[1])}
-function tab_(name,head){
- const b=book_(),s=b.getSheetByName(name)||b.insertSheet(name)
- if(s.getMaxColumns()<head.length)s.insertColumnsAfter(s.getMaxColumns(),head.length-s.getMaxColumns())
- const top=s.getRange(1,1,1,head.length)
- if(!s.getLastRow()){
- top.setNumberFormat('@').setValues([head]).setBackground('#162322').setFontColor('#ffffff').setFontWeight('bold')
- s.setFrozenRows(1);s.setColumnWidths(1,head.length,125);s.setColumnWidth(1,180);s.setColumnWidth(4,200)
- }else if(top.getDisplayValues()[0].map(key_).join('|')!==head.map(key_).join('|'))throw Error('Unexpected columns on '+name)
- return s
-}
 function lock_(work){const l=LockService.getScriptLock();l.waitLock(15000);try{return work()}finally{SpreadsheetApp.flush();l.releaseLock()}}
-function player_(f,l){
- const {s,start,entries}=registry_(),k=id_([f,l]),match=entries.filter(e=>id_(e.p)===k)
- const paper=(book_().getSheetByName('BT Paper review')?.getDataRange().getDisplayValues().slice(1)||[]).filter(p=>id_(p)===k)
- if(match.length!==1||!match[0].p[2]||paper.some(p=>p[9]==='HOLD'||(p[4]&&!['MATCH','ADD'].includes(p[9]))))fail_('Check the player and division.')
- return {s,start,...match[0]}
-}
-function lookup_(f,l){
- const {p}=player_(f,l)
- return {first:p[0],last:p[1],division:p[2],guardian:p[3],day:date_()}
-}
 function unmarked_(cell){
  if(cell.getFormula())fail_('Attendance cell has a formula.')
  const v=cell.getValue()
@@ -139,66 +55,53 @@ function unmarked_(cell){
  if(['yes','true','paper','✓'].includes(String(v).trim().toLowerCase()))return false
  fail_('Unexpected attendance value. Check the original sheet.')
 }
-function single_(x){
- const day=x.day,j=dates_().indexOf(day)
- if(j<0||day>date_())throw Error('No open session today. Ask the desk for help.')
- const {s,row,p,start}=player_(x.first,x.last)
- const name=String(x.adult||'').trim().replace(/\s+/g,' ')
- if(x.confirm!==true||!valid_(name)||!(day===date_()?['Guardian','Other adult']:['Staff record']).includes(x.role)||(x.role==='Guardian'&&name!==p[3])||p[2]!==x.division)throw Error('Confirm the adult’s full name and player details.')
- const cell=s.getRange(row,start+2*j),adult=s.getRange(row,start+2*j+1),log=book_().getSheetByName('BT Log')
- if(!unmarked_(cell))return 'Already checked in'
- if(adult.getFormula()||(adult.getValue()&&adult.getValue()!==name))fail_('Review existing Brought by entry.')
- const prior=log.getDataRange().getDisplayValues().find(r=>r[0]===day&&id_(r.slice(2))===id_(p))
- if(prior&&prior[5]!==name)fail_('Adult differs from log. Review before retrying.')
- if(!prior){
- const line=[day,Utilities.formatDate(new Date(),zone,day===date_()?'HH:mm:ss':'yyyy-MM-dd HH:mm:ss'),...p.slice(0,3),name,x.role,'Yes']
- log.getRange(log.getLastRow()+1,1,1,line.length).setNumberFormat('@').setValues([line.map(safe_)])
- SpreadsheetApp.flush()
- }
- cell.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
- s.getRange(row,start+2*j,1,2).setValues([[true,safe_(name)]]);return prior?'Already checked in':'Checked in'
+function reply_(fields){
+ return ContentService.createTextOutput(JSON.stringify({version:8,...fields})).setMimeType(ContentService.MimeType.JSON)
 }
-function valid_(s){return s.length<=100&&/^[\p{L}][\p{L}\p{M}.'’ -]* [\p{L}][\p{L}\p{M}.'’ -]*$/u.test(s)}
-function walk_(p,x){
- const names=[p.first,p.last]
- if(x.confirm!==true||!valid_(String(x.adult||''))||!names.every(s=>typeof s==='string'&&/^[\p{L}][\p{L}\p{M}.’' -]{0,47}$/u.test(s))||!['Biddy (4-7)','Junior (8-11)','Older (12-14)'].includes(p.division))fail_('Check player, adult and division.')
- const b=book_(),s=b.getSheetByName('BT Walk-ins'),key=id_(names)
- if(source_().concat(b.getSheetByName('BT Paper review')?.getDataRange().getDisplayValues().slice(1)||[]).some(r=>id_(r)===key))fail_('Name already on file. Ask the director to review.')
- if(s.getDataRange().getDisplayValues().some(r=>r[0]===x.day&&id_(r.slice(2))===key))return 'Walk-in already logged'
- s.getRange(s.getLastRow()+1,1,1,7).setNumberFormat('@').setValues([[x.day,Utilities.formatDate(new Date(),zone,x.day===date_()?'HH:mm:ss':'yyyy-MM-dd HH:mm:ss'),...names,p.division,x.adult,'Review']])
- return 'Walk-in logged for review'
-}
-function report_(){
- const b=book_(),days=dates_()
- const {s,start,entries}=registry_()
- const values=entries.length?s.getRange(2,start,s.getLastRow()-1,30).getDisplayValues():[]
- const rows=entries.map(({row,p})=>({first:p[0],last:p[1],division:p[2],days:days.filter((d,i)=>['yes','paper','✓','true'].includes(values[row-2][2*i].trim().toLowerCase()))}))
- for(const r of b.getSheetByName('BT Walk-ins')?.getDataRange().getDisplayValues().slice(1)||[]){
- if(r[6]!=='Review')continue
- const match=rows.find(p=>!p.walk&&id_([p.first,p.last])===id_(r.slice(2)))
- if(!match||!match.days.includes(r[0]))rows.push({first:r[2],last:r[3],division:r[4],days:[r[0]],walk:true})
- }
- return rows
-}
-
-
-function jsonReply_(data){
- return ContentService.createTextOutput(JSON.stringify({version:5,...data})).setMimeType(ContentService.MimeType.JSON)
-}
-function doGet(){return jsonReply_({result:'Blacktop attendance'})}
+function doGet(){return reply_({result:'Blacktop check-in'})}
 function doPost(e){
  try{
-  if(!e||!e.postData||e.postData.contents.length>12000)return jsonReply_({error:'Invalid request.'})
+  if(BLACKTOP.testMode!==false||!e||!e.postData||e.postData.contents.length>8000)return reply_({error:'Unable to accept this request.'})
   const x=JSON.parse(e.postData.contents)
-  if(typeof x.secret!=='string'||!/^[a-f0-9]{64}$/.test(x.secret))return jsonReply_({error:'Invalid device.'})
-  const fingerprint=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,x.secret,Utilities.Charset.UTF_8).slice(0,12).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('')
-  if(!approved_(fingerprint))return jsonReply_({denied:true})
-  if(BLACKTOP.testMode!==false)return jsonReply_({error:'Check-in is paused.'})
-  if(x.action==='verify'){registrationTab_();return jsonReply_({result:'Connected'})}
-  if(!['lookup','report','save'].includes(x.action))return jsonReply_({error:'Invalid action.'})
-  return jsonReply_({result:deskRequest_(x)})
- }catch(err){
-  const m=String(err.message||'')
-  return jsonReply_({error:/^(Check spelling|Multiple matches|Review player details|Check the player and division|Name already on file|Check player, adult|Please confirm the session|Choose a completed|Confirm the adult|Review existing|Adult differs)/.test(m)?m:'Could not verify this request. Check attendance before retrying or ask the organizer.'})
+  if(x.action==='verify'){checkLiveSetup();return reply_({result:'connected'})}
+  if(x.action!=='save'||!Array.isArray(x.players)||!x.players.length||x.players.length>8||x.confirm!==true||!dates_().includes(x.day)||x.day>date_())return reply_({error:'Check the session date and confirm the drop-off.'})
+  const valid=v=>typeof v==='string'&&/^[\p{L}][\p{L}\p{M}.’' -]{0,47}$/u.test(v)
+  if(!valid(x.adultFirst)||!valid(x.adultLast)||x.players.some(p=>!valid(p.first)||!valid(p.last)||typeof p.walk!=='boolean'||(p.walk&&!['Biddy (4-7)','Junior (8-11)','Older (12-14)'].includes(p.division))))return reply_({error:'Check first names, last names and guest divisions.'})
+  lock_(()=>receive_(x))
+  return reply_({result:'received'})
+ }catch(err){return reply_({error:'Could not confirm the submission. Please check with the volunteer.'})}
+}
+function receive_(x){
+ const {s,start,entries}=registry_(),b=book_(),j=dates_().indexOf(x.day)
+ const log=b.getSheetByName('BT Log'),review=b.getSheetByName('BT Walk-ins')
+ if(!log||!review||log.getRange(1,6).getDisplayValue()!=='Adult signing'||review.getRange(1,7).getDisplayValue()!=='Status')fail_('Check logs.')
+ const read=t=>t.getDataRange().getDisplayValues().slice(1)
+ const recorded=read(log),pending=read(review)
+ const paper=b.getSheetByName('BT Paper review')
+ const holds=paper?read(paper).filter(p=>p[9]==='HOLD'||(p[4]&&!['MATCH','ADD'].includes(p[9]))):[]
+ const adult=x.adultFirst+' '+x.adultLast
+ const time=Utilities.formatDate(new Date(),zone,x.day===date_()?'HH:mm:ss':'yyyy-MM-dd HH:mm:ss')
+ const append=(t,values)=>t.getRange(t.getLastRow()+1,1,1,values.length).setNumberFormat('@').setValues([values.map(safe_)])
+ for(const q of x.players){
+  const k=id_([q.first,q.last]),matches=entries.filter(r=>id_(r.p)===k)
+  const same=r=>r[0]===x.day&&id_(r.slice(2))===k
+  if(q.walk||matches.length!==1||holds.some(r=>id_(r)===k)){
+   if(!pending.some(same)&&!recorded.some(same)){
+    const row=[x.day,time,q.first,q.last,q.walk?q.division:'',adult,'Review']
+    append(review,row);pending.push(row)
+   }
+   continue
+  }
+  const {row,p}=matches[0],col=start+2*j,cell=s.getRange(row,col),who=s.getRange(row,col+1)
+  if(!unmarked_(cell))continue
+  if(who.getFormula()||(who.getValue()&&who.getValue()!==adult))fail_('Review adult.')
+  const prior=recorded.find(same)
+  if(prior&&prior[5]!==adult)fail_('Review log.')
+  if(!prior){
+   const line=[x.day,time,...p.slice(0,3),adult,key_(adult)===key_(p[3])?'Guardian name match':'Other adult','Yes']
+   append(log,line);recorded.push(line);SpreadsheetApp.flush()
+  }
+  cell.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build())
+  s.getRange(row,col,1,2).setValues([[true,adult]])
  }
 }
