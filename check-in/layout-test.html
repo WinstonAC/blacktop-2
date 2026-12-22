@@ -5,7 +5,7 @@
 async function test(w){
 const frame=document.createElement('iframe');frame.width=w;frame.height=850;frame.title=w+' px';
 const ready=new Promise(resolve=>frame.onload=resolve);
-frame.src='./index.html?layout=2';document.body.append(frame);await ready;
+frame.src='./index.html?layout=3';document.body.append(frame);await ready;
 const d=frame.contentDocument, pick=s=>d.querySelector(s), click=a=>pick('[data-act="'+a+'"]').click(),tick=()=>new Promise(r=>setTimeout(r,40));
 const log=screen=>{
 const c=pick('#agree'),s=pick('#statement');
@@ -15,8 +15,8 @@ document.getElementById('out').textContent+=w+' '+screen+' overflow '+diff+(c?' 
 if(pick('[data-act=demo]'))click('demo');await tick();
 if(!d.body.innerText.includes('Practice mode'))throw Error('Requires practice mode');
 log('desk');click('walk');await tick();log('guest');click('start');await tick();
-pick('#first').value='Alex';pick('#last').value='Rivers';pick('#find button').click();await tick();log('confirmation');
-pick('#agree').click();pick('#sign button').click();await tick();click('start');await tick();click('report');await tick();pick('summary').click();await tick();log('dashboard');
+pick('#first').value='Layout';pick('#last').value='Check';pick('#division').selectedIndex=1;pick('#find button').click();await tick();log('confirmation');
+pick('#af').value='Layout';pick('#al').value='Tester';pick('#agree').click();pick('#sign button').click();await tick();click('start');await tick();click('report');await tick();pick('summary').click();await tick();log('dashboard');
 const mark=pick('.mark'),name=mark.nextElementSibling;
 document.getElementById('out').textContent+='mark gap '+Math.round(name.getBoundingClientRect().left-mark.getBoundingClientRect().right)+' px, vertical offset '+Math.round(name.getBoundingClientRect().top-mark.getBoundingClientRect().top)+' px\n';
 }

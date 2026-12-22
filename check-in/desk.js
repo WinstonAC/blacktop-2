@@ -4,10 +4,10 @@ const app=$('app'),group=['Biddy (4-7)','Junior (8-11)','Older (12-14)'];
 const dates=Array.from({length:15},(_,i)=>new Date(Date.UTC(2026,11,5+7*i)).toISOString().slice(0,10));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
 const label=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
-const demoRows=[['Alex','Rivers',group[1],'Taylor Rivers'],['Jamie','Rivers',group[0],'Taylor Rivers'],['Sam','Lee',group[2],'Morgan Lee']];
-const samples=demoRows.map(r=>({first:r[0],last:r[1],division:r[2],guardian:r[3],days:[]}));
+const samples=[];
+const divisions='<label>Division<select id="division" required><option value="">Choose division</option>'+group.map(g=>'<option>'+g+'</option>').join('')+'</select></label>';
 let demo=false,admin=false,token='',endpoint='',family='',players=[],timer,poll,busy=false,epoch=0,requestId='',reportDay='';
-const day=()=>demo?dates[3]:today();
+const day=()=>demo?(dates.find(d=>d>=today())||dates[14]):today();
 const btn=(title,action,cls='')=>'<button type="button" class="'+cls+'" data-act="'+action+'">'+title+'</button>';
 const submit=s=>'<button class="primary" type="submit">'+s+'</button>';
 const field=(s,id,type='text')=>'<label>'+s+'<input id="'+id+'" type="'+type+'" autocomplete="off" required maxlength="'+(type==='password'?260:48)+'" autocapitalize="'+(type==='password'?'none':'words')+'"></label>';
@@ -19,7 +19,7 @@ function resetClock(){
 }
 function view(title,body,tag='FRONT DESK'){
  epoch++;clearInterval(poll);$('msg').textContent='';
- $('mode').innerHTML=demo?'<div class="notice"><strong>Practice mode</strong> · Fictional names only. Nothing is sent to the league.</div>':'';
+ $('mode').innerHTML=demo?'<div class="notice"><strong>Practice mode</strong> · The roster is offline. Nothing is saved to Google Sheets.</div>':'';
  app.innerHTML='<article><b>'+esc(tag)+'</b><h1>'+esc(title)+'</h1>'+body+'</article>';
  window.scrollTo(0,0);resetClock()
 }
@@ -29,23 +29,23 @@ function openDesk(){
 function start(){
  players=[];requestId='';
  const open=dates.includes(day());
- view('Find a player',(open?'':'<div class="notice">No check-in today. Sessions run Saturdays, Dec 5 through Mar 13.</div>')+
- (demo?'<p>Try <strong>Alex Rivers</strong>, then add <strong>Jamie Rivers</strong> as a sibling. Or try <strong>Sam Lee</strong>.</p>':'')+
- (open?'<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Guest / Walk-in','walk'):'')+
- (admin?btn('Attendance dashboard','report'):'')+'<details class="save"><summary>Save to home screen</summary><p>Samsung or Android: open the browser menu and choose Add to Home screen or Install app. On iPhone, use Safari, tap Share, then Add to Home Screen.</p></details><a class="registration" href="../">Winter registration ↗</a>',label(day())+' · ET')
+ view(demo?'Player check-in':'Find a player',(open?'':'<div class="notice">No check-in today. Sessions run Saturdays, Dec 5 through Mar 13.</div>')+
+ (open?'<form id="find">'+field('Player’s first name','first')+field('Last name','last')+(demo?divisions:'')+submit(demo?'Continue':'Find player →')+'</form>'+btn('Guest / Walk-in','walk'):'')+
+ (admin?btn('Attendance dashboard','report'):'')+'<details class="save"><summary>Save to home screen</summary><p>Samsung or Android: open the browser menu and choose Add to Home screen or Install app. On iPhone, use Safari, tap Share, then Add to Home Screen.</p></details><a class="registration" href="../">Winter registration ↗</a>',(demo?'Practice · ':'')+label(day())+' · ET')
 }
 function sibling(){
- view('Add a sibling',list()+'<form id="find">'+field('Sibling’s first name','first')+field('Last name','last')+submit('Find sibling')+'</form>'+btn('Back','confirm'))
+ view('Add a sibling',list()+'<form id="find">'+field('Sibling’s first name','first')+field('Last name','last')+(demo?divisions:'')+submit(demo?'Continue':'Find sibling')+'</form>'+btn('Back','confirm'))
 }
-function walk(){
- view('Guest / Walk-in','<p>Staff must review this arrival against registration. It does not register a player.</p><form id="walk">'+field('Player’s first name','first')+field('Last name','last')+'<label>Division<select id="division" required><option value="">Choose division</option>'+group.map(g=>'<option>'+g+'</option>').join('')+'</select></label>'+submit('Continue')+'</form>'+btn('Cancel','start'))
+function walk(first='',last='',division=''){
+ view('Guest / Walk-in','<p>Check the spelling first. If the player isn’t on the roster, record a guest visit for staff review. This does not register them for the season.</p><form id="walk">'+field('Player’s first name','first')+field('Last name','last')+'<label>Division<select id="division" required><option value="">Choose division</option>'+group.map(g=>'<option>'+g+'</option>').join('')+'</select></label>'+submit('Continue')+'</form>'+btn('Cancel','start'))
+ $('first').value=first;$('last').value=last;$('division').value=division
 }
 function confirmScreen(){
  const g=players[0]?.guardian,known=g&&players.every(p=>p.guardian===g)&&!g.includes('&')&&g.trim().includes(' ');
  view('Confirm drop-off',list()+(!family&&!players[0].walk&&players.length<8?btn('+ Add sibling','sibling','link'):'')+
  '<form id="sign">'+(known?'<label class="check"><input type="checkbox" id="other"><span>I’m someone other than '+esc(g)+'</span></label>':'')+
  '<div id="names">'+field('Your first name','af')+field('Your last name','al')+'</div><label class="check"><input type="checkbox" id="agree" required><span id="statement"></span></label>'+submit('Check in '+(players.length===1?'player':players.length+' players'))+'</form>'+
- (!family&&!players[0].walk?btn('Use parent’s phone · QR','qr'):'')+(!family?btn('Cancel and start over','start','link'):''),label(day())+' · ET')
+ (!family&&!players[0].walk?btn('Scan with a parent’s phone','qr'):'')+(!family?btn('Cancel and start over','start','link'):''),(demo?'Practice · ':'')+label(day())+' · ET')
  function change(){
  const other=!known||$('other').checked;
  $('names').hidden=!other;$('af').required=$('al').required=!!other;$('agree').checked=false;
@@ -69,10 +69,6 @@ function report(rows,d){
  $('session').onchange=()=>{reportDay=$('session').value;handle('report')}
 }
 function sample(a,x){
- if(a==='lookup'){
- const p=samples.find(p=>(p.first+' '+p.last).toLowerCase()===(x.first+' '+x.last).toLowerCase());
- if(!p)throw Error('Try Alex Rivers, Jamie Rivers or Sam Lee.');return p
- }
  if(a==='report')return samples;
  if(a==='save'){
  let count=0;
@@ -81,13 +77,13 @@ function sample(a,x){
  if(!r){r={...p,days:[]};samples.push(r)}
  if(!r.days.includes(day())){r.days.push(day());count++}
  }
- return count?'Checked in':'Already checked in'
+ return count?(x.players[0].walk?'Guest visit preview':'Check-in preview'):'Already checked in'
  }
 }
 async function api(action,x={}){
  if(demo)return sample(action,x);
  const res=await fetch('https://script.google.com/macros/s/'+endpoint+'/exec',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',body:JSON.stringify({action,token,family,day:day(),...x}),signal:AbortSignal.timeout(40000)});
- const out=await res.json();if(!out.ok)throw Error(out.error||'Please ask the desk for help.');return out.value
+ const out=await res.json();if(action==='lookup'&&out.error?.startsWith('No unique match'))throw Error('Check the spelling or ask staff to check for duplicate names. If the player is missing, choose Guest / Walk-in.');if(!out.ok)throw Error(out.error||'Please ask the desk for help.');return out.value
 }
 function qr(link){
  const q=new QRCode(-1,0);q.addData(link);q.make();
@@ -105,10 +101,12 @@ async function handle(a){
  switch(a){
  case 'start':if(requestId&&!demo)await call('cancel',{requestId});start();break;
  case 'find':{
- const p=await call('lookup',pair('first','last'));
+ const entered=pair('first','last');
+ const p=demo?{...entered,division:val('division')}:await call('lookup',entered);
+ if(!p){$('msg').textContent='Check the spelling. If the player isn’t on the roster, select Guest / Walk-in.';break}
  if(players.some(r=>person(r)===person(p)))throw Error('That player is already listed.');
  players.push(p);confirmScreen();break}
- case 'walk':walk();break;
+ case 'walk':walk(val('first'),val('last'),$('division')?.value);break;
  case 'new':players=[{...pair('first','last'),division:val('division'),walk:true}];confirmScreen();break;
  case 'sibling':sibling();break;
  case 'confirm':confirmScreen();break;
@@ -119,7 +117,7 @@ async function handle(a){
  case 'report':reportDay=reportDay||dates.filter(x=>x<=day()).pop()||dates[0];report(await call('report'),reportDay);break;
  case 'qr':{
  if(!demo&&(await (await fetch('deployment.json',{cache:'no-store'})).json()).id!==endpoint)throw Error('QR check-in is not enabled yet. Use the desk device.');requestId=demo?'practice':await call('issue',{players});
- view('Scan to confirm','<p>Open the phone camera, point it here and tap the link.</p><canvas id="qr" aria-label="Family check-in QR"></canvas>'+(demo?'<p>Practice QR opens a separate fictional example. No sync.</p>':'<p>Valid for two minutes. Wait for desk confirmation.</p>')+btn('Cancel QR and restart','start'));
+ view('Scan to confirm drop-off','<p>Open your phone’s camera. Point it at the QR code and tap the link that appears.</p><canvas id="qr" aria-label="Family check-in QR"></canvas>'+(demo?'<p>This is a preview. Scanning won’t record attendance. You can also finish at the desk.</p>':'<p>Valid for two minutes. Wait for desk confirmation.</p>')+(demo?btn('Finish at the desk','confirm'):btn('Cancel QR and restart','start')));
  qr(location.origin+location.pathname+'#'+(demo?'practice':endpoint+':'+requestId));
  if(!demo){const current=epoch;poll=setInterval(async()=>{try{const state=await api('status',{requestId});if(current===epoch&&state)finish(state)}catch{}},5000)}
  break}
@@ -134,7 +132,7 @@ app.addEventListener('click',e=>{if(e.target.dataset.act)handle(e.target.dataset
 app.addEventListener('input',resetClock);
 window.addEventListener('pageshow',e=>{if(e.persisted)openDesk()});
 const frag=location.hash.slice(1);if(frag)history.replaceState(null,'',location.pathname);
-if(frag==='practice'){demo=true;family='example';players=[samples[0]];confirmScreen()}
+if(frag==='practice'){demo=true;family='example';view('Confirm drop-off','<p>On game day, check the player’s name, enter your full name and confirm drop-off.</p><p>This preview does not record attendance. Please return to the front desk.</p>','QR PREVIEW')}
 else if(frag&&validEndpoint(frag.split(':')[0])&&/^[a-f0-9]{64}$/.test(frag.split(':')[1])){
  [endpoint,family]=frag.split(':');view('Family check-in','<p>Checking your invitation…</p>','DROP-OFF');handle('remote')
 }else openDesk();
