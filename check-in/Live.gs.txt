@@ -1,0 +1,167 @@
+function fail_(m){throw Error(m)}
+function registrationTab_(){
+ const sheet=book_().getSheetByName('Sheet1')
+ if(!sheet)fail_('Cannot locate Sheet1.')
+ return sheet
+}
+function checkLiveSetup(){
+ if(BLACKTOP.testMode!==false)fail_('Change testMode to false in Attendance.gs before deploying.')
+ roster_()
+ registry_()
+ const b=book_()
+ for(const [name,cols] of [['BT Log',8],['BT Walk-ins',7]]){
+ const t=b.getSheetByName(name)
+ if(!t||!t.getLastRow())fail_('Missing tab or headers: '+name)
+ const expected=cols===8?['Date ET','Time ET','First','Last','Division','Adult signing','Role','Confirmed']:['Date ET','Time ET','First','Last','Division','Adult signing','Status'];if(t.getLastColumn()<cols||t.getRange(1,1,1,cols).getDisplayValues()[0].map(key_).join('|')!==expected.map(key_).join('|'))fail_('Check headers on '+name)
+ }
+ console.log('PASS: Sheet1, 15 paired dates and attendance logs. No records changed.')
+}
+function roster_(){
+ const s=registrationTab_();
+ const h=s.getRange(1,1,1,s.getLastColumn()).getDisplayValues()[0].map(key_);
+ function col(re,optional=false){
+ const matches=h.map((v,i)=>re.test(v)?i+1:0).filter(Boolean);
+ if(matches.length>1||(!optional&&!matches.length))fail_('Check missing or repeated headers: '+re.source);
+ return matches[0]||0
+ }
+
+ return {s,cols:[col(/^(player|players|child)?firstname$/),col(/^(player|players|child)?lastname$/),col(/^(age|player)?division$/),col(/^(parentname|parentguardianname|parentorguardianname|guardianname|nameofparentguardian)$/),col(/^(blacktop)?registrationid$/,true)],test:col(/^testcheckin$/,true)}
+}
+function match_(r,x){
+ const n=r.s.getLastRow()-1;
+ if(n<1)fail_('No registrations found.');
+ const names=r.cols.slice(0,2).map(c=>r.s.getRange(2,c,n,1).getDisplayValues());
+ const found=names[0].map((f,i)=>key_(f[0])===key_(x.first)&&key_(names[1][i][0])===key_(x.last)?i+2:0).filter(Boolean);
+ if(!key_(x.first)||!key_(x.last)||found.length!==1)fail_(found.length?'Multiple matches. Ask the director to review.':'Check spelling. Choose Guest / Walk-in if the player is unregistered.');
+ const row=found[0];
+ const [first,last,division,guardian,id]=r.cols.map(c=>c?r.s.getRange(row,c).getDisplayValues()[0][0].trim():'');
+ return {row,first,last,division,guardian,id}
+}
+function deskRequest(x){
+ const user=Session.getActiveUser().getEmail();if(!user||user!==Session.getEffectiveUser().getEmail())fail_('Open with the deploying Google account.')
+ if(BLACKTOP.testMode!==false||x.test!==false)fail_('Reopen the desk to refresh the mode.');
+ if(x.action==='lookup'){
+ if(!dates_().includes(date_()))fail_('No session today.')
+ const p=match_(roster_(),x);delete p.row;return p
+ }
+ if(x.action==='report')return report_()
+ if(x.action!=='save'||x.day!==date_()||!dates_().includes(x.day))fail_('No session today.');
+ return lock_(()=>{
+ if(!x.players.length||x.players.length>8)fail_('Check player list.');
+ if(x.players.length===1&&x.players[0].walk){
+ tab_('BT Walk-ins',['Date ET','Time ET','First','Last','Division','Adult signing','Status']);
+ return walk_(x.players[0],x)
+ }
+ const r=roster_()
+ for(const q of x.players){
+ const p=match_(r,q);
+ if(q.id!==p.id||q.guardian!==p.guardian||q.division!==p.division||!p.division||q.walk)fail_('Review player details.')
+ }
+ tab_('BT Log',['Date ET','Time ET','First','Last','Division','Adult signing','Role','Confirmed'])
+ return x.players.map(q=>single_({...q,adult:x.adult,role:x.role,day:x.day,confirm:x.confirm})).join(' · ')
+ })
+}
+function doGet(){
+ return HtmlService.createHtmlOutput(page_()).setTitle('Blacktop Check-in').addMetaTag('viewport','width=device-width, initial-scale=1')
+}
+const zone='America/New_York'
+function book_(){return getBlacktopSheet_().getParent()}
+function key_(s){return String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')}
+function safe_(s){return /^[=+@-]/.test(s)?"'"+s:s}
+function date_(){return Utilities.formatDate(new Date(),zone,'yyyy-MM-dd')}
+function dates_(){
+ let days=[];
+ for(let d=new Date('2026-12-05T12:00Z');d.toISOString().slice(0,10)<='2027-03-13';d.setUTCDate(d.getUTCDate()+7)) days.push(d.toISOString().slice(0,10))
+ return days
+}
+function registry_(init=false){
+ const sheet=registrationTab_()
+ const top=sheet.getRange(1,1,1,sheet.getLastColumn())
+ const h=top.getValues()[0].map(v=>v instanceof Date?Utilities.formatDate(v,book_().getSpreadsheetTimeZone(),'yyyy-MM-dd'):String(v))
+ const cols=['firstname|playerfirstname|childfirstname|playersfirstname','lastname|playerlastname|childlastname|playerslastname','division|agedivision|playerdivision','parentname|parentguardianname|guardianname|parentorguardianname|nameofparentguardian'].map(set=>h.findIndex(x=>set.split('|').includes(key_(x))))
+ if(cols.includes(-1))throw Error('Check registration headers for first name, last name, division and parent name.')
+ const days=dates_()
+ const start=31
+ days.forEach((d,i)=>{
+ const pos=30+2*i
+ const adult='Brought by '+d.slice(5).replace('-','/')
+ if(h[pos]!==d||h[pos+1].trim()!==adult)fail_('Check paired headers for '+d)
+ })
+ const count=sheet.getLastRow()-1
+ const values=cols.map(i=>count?sheet.getRange(2,i+1,count,1).getDisplayValues():[])
+ const entries=Array.from({length:count},(_,i)=>({row:i+2,p:values.map(c=>c[i][0].trim())})).filter(e=>e.p[0]&&e.p[1])
+ return {s:sheet,cols,start,entries}
+}
+function source_(){return registry_().entries.map(e=>e.p)}
+function id_(r){return key_(r[0])+'|'+key_(r[1])}
+function tab_(name,head){
+ const b=book_(),s=b.getSheetByName(name)||b.insertSheet(name)
+ if(s.getMaxColumns()<head.length)s.insertColumnsAfter(s.getMaxColumns(),head.length-s.getMaxColumns())
+ const top=s.getRange(1,1,1,head.length)
+ if(!s.getLastRow()){
+ top.setNumberFormat('@').setValues([head]).setBackground('#162322').setFontColor('#ffffff').setFontWeight('bold')
+ s.setFrozenRows(1);s.setColumnWidths(1,head.length,125);s.setColumnWidth(1,180);s.setColumnWidth(4,200)
+ }else if(top.getDisplayValues()[0].map(key_).join('|')!==head.map(key_).join('|'))throw Error('Unexpected columns on '+name)
+ return s
+}
+function lock_(work){const l=LockService.getScriptLock();l.waitLock(15000);try{return work()}finally{SpreadsheetApp.flush();l.releaseLock()}}
+function player_(f,l){
+ const {s,start,entries}=registry_(),k=id_([f,l]),match=entries.filter(e=>id_(e.p)===k)
+ const paper=(book_().getSheetByName('BT Paper review')?.getDataRange().getDisplayValues().slice(1)||[]).filter(p=>id_(p)===k)
+ if(match.length!==1||!match[0].p[2]||paper.some(p=>p[9]==='HOLD'||(p[4]&&!['MATCH','ADD'].includes(p[9]))))fail_('Check the player and division.')
+ return {s,start,...match[0]}
+}
+function lookup_(f,l){
+ const {p}=player_(f,l)
+ return {first:p[0],last:p[1],division:p[2],guardian:p[3],day:date_()}
+}
+function unmarked_(cell){
+ if(cell.getFormula())fail_('Attendance cell has a formula.')
+ const v=cell.getValue()
+ if(v===false||v==='')return true
+ if(['yes','true','paper','✓'].includes(String(v).trim().toLowerCase()))return false
+ fail_('Unexpected attendance value. Check the original sheet.')
+}
+function single_(x){
+ const day=date_(),j=dates_().indexOf(day)
+ if(j<0||day!==x.day)throw Error('No open session today. Ask the desk for help.')
+ const {s,row,p,start}=player_(x.first,x.last)
+ const name=String(x.adult||'').trim().replace(/\s+/g,' ')
+ if(x.confirm!==true||!valid_(name)||!['Guardian','Other adult'].includes(x.role)||(x.role==='Guardian'&&name!==p[3])||p[2]!==x.division)throw Error('Confirm the adult’s full name and player details.')
+ const cell=s.getRange(row,start+2*j),adult=s.getRange(row,start+2*j+1),log=book_().getSheetByName('BT Log')
+ if(!unmarked_(cell))return 'Already checked in'
+ if(adult.getFormula()||(adult.getValue()&&adult.getValue()!==name))fail_('Review existing Brought by entry.')
+ const prior=log.getDataRange().getDisplayValues().find(r=>r[0]===day&&id_(r.slice(2))===id_(p))
+ if(prior&&prior[5]!==name)fail_('Adult differs from log. Review before retrying.')
+ if(!prior){
+ const line=[day,Utilities.formatDate(new Date(),zone,'HH:mm:ss'),...p.slice(0,3),name,x.role,'Yes']
+ log.getRange(log.getLastRow()+1,1,1,line.length).setNumberFormat('@').setValues([line.map(safe_)])
+ SpreadsheetApp.flush()
+ }
+ cell.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+ s.getRange(row,start+2*j,1,2).setValues([[true,safe_(name)]]);return prior?'Already checked in':'Checked in'
+}
+function valid_(s){return s.length<=100&&/^[\p{L}][\p{L}\p{M}.'’ -]* [\p{L}][\p{L}\p{M}.'’ -]*$/u.test(s)}
+function walk_(p,x){
+ const names=[p.first,p.last]
+ if(x.confirm!==true||!valid_(String(x.adult||''))||!names.every(s=>typeof s==='string'&&/^[\p{L}][\p{L}\p{M}.’' -]{0,47}$/u.test(s))||!['Biddy (4-7)','Junior (8-11)','Older (12-14)'].includes(p.division))fail_('Check player, adult and division.')
+ const b=book_(),s=b.getSheetByName('BT Walk-ins'),key=id_(names)
+ if(source_().concat(b.getSheetByName('BT Paper review')?.getDataRange().getDisplayValues().slice(1)||[]).some(r=>id_(r)===key))fail_('Name already on file. Ask the director to review.')
+ if(s.getDataRange().getDisplayValues().some(r=>r[0]===x.day&&id_(r.slice(2))===key))return 'Walk-in already logged'
+ s.getRange(s.getLastRow()+1,1,1,7).setNumberFormat('@').setValues([[x.day,Utilities.formatDate(new Date(),zone,'HH:mm:ss'),...names,p.division,x.adult,'Review']])
+ return 'Walk-in logged for review'
+}
+function report_(){
+ const b=book_(),days=dates_()
+ const {s,start,entries}=registry_()
+ const values=entries.length?s.getRange(2,start,s.getLastRow()-1,30).getDisplayValues():[]
+ const rows=entries.map(({row,p})=>({first:p[0],last:p[1],division:p[2],days:days.filter((d,i)=>['yes','paper','✓','true'].includes(values[row-2][2*i].trim().toLowerCase()))}))
+ for(const r of b.getSheetByName('BT Walk-ins')?.getDataRange().getDisplayValues().slice(1)||[]){
+ if(r[6]!=='Review')continue
+ const match=rows.find(p=>!p.walk&&id_([p.first,p.last])===id_(r.slice(2)))
+ if(!match||!match.days.includes(r[0]))rows.push({first:r[2],last:r[3],division:r[4],days:[r[0]],walk:true})
+ }
+ return rows
+}
+
+function page_(){return "<!doctype html><html lang=\"en\"><head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<meta name=\"referrer\" content=\"no-referrer\"><meta name=\"robots\" content=\"noindex\">\n<meta name=\"theme-color\" content=\"#102924\"><meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<title>Blacktop \u2022 Check-in</title><style>\n*{box-sizing:border-box}body{margin:0;background:#f5f3eb;color:#102924;font:17px/1.45 system-ui,sans-serif}header{background:#102924;color:white}header div,main{width:min(100%,650px);margin:auto;padding:16px}header div,.row{display:flex;align-items:center;gap:10px;justify-content:space-between}header strong{display:flex;align-items:center;font-size:21px;letter-spacing:-1px}small,b,footer{font:bold 13px/1.45 monospace;letter-spacing:.4px}header small{color:#ffb475}article{background:white;border:1px solid #dedfd6;padding:clamp(16px,4vw,32px);border-radius:20px;margin-top:16px;overflow-wrap:anywhere}h1{font-size:clamp(30px,6vw,40px);line-height:1.1;letter-spacing:-1.4px;margin:10px 0 16px}h2{font-size:20px}p{margin:10px 0;color:#415850}button,input:not([type=checkbox]),select{font:inherit;color:inherit;min-height:52px;width:100%;padding:12px;border:1px solid #87978e;border-radius:11px;background:white;margin:6px 0}button{cursor:pointer;font-weight:700;touch-action:manipulation}button:disabled{opacity:.55}button.primary{background:#ff984e;border-color:#ff984e;margin-top:18px}button.link{border:none;background:transparent;text-decoration:underline;font-size:15px}.row button{flex:1}.on{background:#102924;color:white}label{display:block;font-weight:600;margin-top:10px}label.check{display:flex;gap:12px;align-items:center;min-height:54px}input[type=checkbox]{flex:none;width:26px;min-height:26px;height:26px;accent-color:#155846}.box,.notice{background:#e8f2ec;padding:14px;border-radius:12px;margin:12px 0}.notice{background:#ffedcf;font-size:15px}footer{text-align:center;margin:18px}#msg{position:sticky;bottom:10px;background:#102924;color:white;border-radius:12px;padding:14px}#msg:empty{display:none}canvas{display:block;width:min(100%,340px);margin:auto;image-rendering:pixelated}.stat{flex:1;background:#e8f2ec;padding:12px;border-radius:10px;font-size:14px}.stat strong{font-size:32px;display:block}.rule{padding:14px 0;border-bottom:1px solid #dce4da}details{padding:12px 0}summary{cursor:pointer;font-weight:bold}button:focus-visible,input:focus,select:focus{outline:3px solid teal;outline-offset:2px}a{color:inherit}\n\ninput,select,button,.stat{min-width:0;max-width:100%}\nlabel.check,.player{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:10px;line-height:24px}\nlabel.check{padding:12px 0;cursor:pointer}\nlabel.check input[type=checkbox]{width:24px;height:24px;min-height:24px;margin:0;padding:0;justify-self:start}\n.mark{display:grid;place-items:center;height:24px;border-radius:50%;background:#e8f2ec;font-weight:bold;color:#115740}\n.division{display:flex;align-items:center;gap:10px}\n.division strong{background:#e8f2ec;border-radius:8px;padding:3px 9px}\nsummary{display:flex;align-items:center;gap:10px;list-style:none;min-height:48px}\nsummary::-webkit-details-marker{display:none}\nsummary::before{content:'\u203a';display:grid;place-items:center;width:24px;height:24px;flex:none;font-size:24px;line-height:1}\ndetails[open] summary::before{transform:rotate(90deg)}\ndetails{padding:4px 0}\n.registration{display:inline-block;padding:12px 0;font-size:16px}\n@media(max-width:420px){main{padding:12px}.row{gap:6px}.stat{font-size:13px;padding:10px 6px}.stat strong{font-size:26px}article{margin-top:10px}header div{padding:10px 12px}header strong{font-size:18px}}\n@media(min-width:700px){main{padding-top:28px}label.check{max-width:480px}.stat{padding:16px}}\n</style></head><body>\n<header><div><strong><svg width=\"44\" height=\"44\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect width=\"100\" height=\"100\" rx=\"22\" fill=\"#102924\"/><circle cx=\"50\" cy=\"50\" r=\"40\" fill=\"#ff9247\"/><path d=\"M9 50H91M50 9V91M22 20Q55 50 22 80M78 20Q45 50 78 80\" stroke=\"#102924\" stroke-width=\"4\" fill=\"none\" transform=\"rotate(-30 50 50)\"/></svg>\nBLACKTOP</strong><small>WINTER 26 / 27</small></div></header>\n<main><div id=\"mode\"></div><div id=\"app\"></div><div id=\"msg\" role=\"status\"></div><footer>BLACKTOP BASKETBALL \u00b7 JACKSONVILLE</footer></main>\n<script>const testing=false;\n'use strict';\nconst $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>\"']/g,c=>'&#'+c.charCodeAt(0)+';');\nconst app=$('app'),group=['Biddy (4-7)','Junior (8-11)','Older (12-14)'];\nconst dates=Array.from({length:15},(_,i)=>new Date(Date.UTC(2026,11,5+7*i)).toISOString().slice(0,10));\nconst today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());\nconst label=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});\nconst samples=[];\nconst divisions='<label>Division<select id=\"division\" required><option value=\"\">Choose division</option>'+group.map(g=>'<option>'+g+'</option>').join('')+'</select></label>';\nlet demo=false,admin=false,token='',endpoint='',family='',players=[],timer,poll,busy=false,epoch=0,requestId='',reportDay='';\nconst day=()=>today();\nconst btn=(title,action,cls='')=>'<button type=\"button\" class=\"'+cls+'\" data-act=\"'+action+'\">'+title+'</button>';\nconst submit=s=>'<button class=\"primary\" type=\"submit\">'+s+'</button>';\nconst field=(s,id,type='text')=>'<label>'+s+'<input id=\"'+id+'\" type=\"'+type+'\" autocomplete=\"off\" required maxlength=\"'+(type==='password'?260:48)+'\" autocapitalize=\"'+(type==='password'?'none':'words')+'\"></label>';\nconst person=p=>esc(p.first+' '+p.last);\nconst list=()=>players.map(p=>'<div class=\"rule\"><strong>'+person(p)+'</strong><br>'+esc(p.division)+(p.walk?' \u00b7 Review needed':'')+'</div>').join('');\nfunction resetClock(){\n clearTimeout(timer);\n if(token||demo||family)timer=setTimeout(()=>{if(family)finish('Session ended');else if(players.length||requestId)start();else openDesk()},120000);\n}\nfunction view(title,body,tag='FRONT DESK'){\n epoch++;clearInterval(poll);$('msg').textContent='';\n $('mode').innerHTML=testing?'<div class=\"notice\"><strong>TEST MODE</strong> \u00b7 Real roster. Only the test checkbox and test log will change.</div>':'<div class=\"box\">Official attendance</div>';\n app.innerHTML='<article><b>'+esc(tag)+'</b><h1>'+esc(title)+'</h1>'+body+'</article>';\n window.scrollTo(0,0);resetClock()\n}\nfunction openDesk(){\n demo=false;admin=!testing;token='private';endpoint=family=requestId='';players=[];clearTimeout(timer);start()\n}\nfunction start(){\n players=[];requestId='';\n const open=dates.includes(day());\n view(demo?'Player check-in':'Find a player',(open?'':'<div class=\"notice\">Check-in opens on Saturdays, Dec 5 through Mar 13. You can view attendance below.</div>')+\n (open?'<form id=\"find\">'+field('Player\u2019s first name','first')+field('Last name','last')+(demo?divisions:'')+submit(demo?'Continue':'Find player \u2192')+'</form>'+(testing?'':btn('Guest / Walk-in','walk')):'')+\n (admin?btn('Attendance dashboard','report'):'')+'<details class=\"save\"><summary>Save to home screen</summary><p>Samsung or Android: open the browser menu and choose Add to Home screen or Install app. On iPhone, use Safari, tap Share, then Add to Home Screen.</p></details><a class=\"registration\" target=\"_blank\" href=\"https://winstonac.github.io/blacktop-2/\">Winter registration \u2197</a>',(demo?'':'')+label(day())+' \u00b7 ET')\n}\nfunction sibling(){\n view('Add a sibling',list()+'<form id=\"find\">'+field('Sibling\u2019s first name','first')+field('Last name','last')+(demo?divisions:'')+submit(demo?'Continue':'Find sibling')+'</form>'+btn('Back','confirm'))\n}\nfunction walk(first='',last='',division=''){\n view('Guest / Walk-in','<p>Check the spelling first. If the player isn\u2019t on the roster, record a guest visit for staff review. This does not register them for the season.</p><form id=\"walk\">'+field('Player\u2019s first name','first')+field('Last name','last')+'<label>Division<select id=\"division\" required><option value=\"\">Choose division</option>'+group.map(g=>'<option>'+g+'</option>').join('')+'</select></label>'+submit('Continue')+'</form>'+btn('Cancel','start'))\n $('first').value=first;$('last').value=last;$('division').value=division\n}\nfunction confirmScreen(){\n const g=players[0]?.guardian,known=g&&players.every(p=>p.guardian===g)&&!g.includes('&')&&g.trim().includes(' ');\n view('Confirm drop-off',list()+(!testing&&!family&&!players[0].walk&&players.length<8?btn('+ Add sibling','sibling','link'):'')+\n '<form id=\"sign\">'+(known?'<label class=\"check\"><input type=\"checkbox\" id=\"other\"><span>I\u2019m someone other than '+esc(g)+'</span></label>':'')+\n '<div id=\"names\">'+field('Your first name','af')+field('Your last name','al')+'</div><label class=\"check\"><input type=\"checkbox\" id=\"agree\" required><span id=\"statement\"></span></label>'+submit(testing?'Save test check-in':'Check in '+(players.length===1?'player':players.length+' players'))+'</form>'+\n (!family?btn('Cancel and start over','start','link'):''),(demo?'':'')+label(day())+' \u00b7 ET')\n function change(){\n const other=!known||$('other').checked;\n $('names').hidden=!other;$('af').required=$('al').required=!!other;$('agree').checked=false;\n $('statement').textContent=other?'I confirm I\u2019m dropping off the listed player(s) today. My typed name is my signature.':'I am '+g+' and I confirm today\u2019s drop-off.'\n }\n if(known)$('other').onchange=change;change();if(testing){const t=()=>{$('statement').textContent='Simulate a test only. No actual drop-off or signature is recorded.'};t();if(known)$('other').addEventListener('change',t)}\n}\nfunction finish(s){\n const remote=!!family;\n players=[];requestId='';family='';\n view(s,remote?'<p>Return to the front desk. You may close this page.</p>':btn('Next family','start','primary'),'BLACKTOP BASKETBALL');\n clearTimeout(timer);if(!remote)timer=setTimeout(start,6000)\n}\nfunction report(rows,d){\n const arrived=rows.filter(p=>p.days.includes(d)),missing=rows.filter(p=>!p.days.includes(d)&&!p.walk),walks=arrived.filter(p=>p.walk);\n const stat=(n,s)=>'<div class=\"stat\"><strong>'+n+'</strong>'+s+'</div>';\n view('Attendance','<label>Session<select id=\"session\">'+dates.map(x=>'<option value=\"'+x+'\" '+(x===d?'selected':'')+'>'+label(x)+'</option>').join('')+'</select></label><div class=\"row\">'+stat(arrived.length,'Arrivals')+stat(missing.length,'Not checked in')+stat(walks.length,'Guests')+'</div><h2>Arrivals by division</h2>'+\n [...new Set([...group,...rows.map(p=>p.division||'Unassigned')])].map(g=>'<div class=\"division rule\">'+esc(g)+'<strong>'+arrived.filter(p=>(p.division||'Unassigned')===g).length+'</strong></div>').join('')+\n [['Checked in',arrived],['No check-in recorded',missing],['Guests / Walk-ins for review',walks]].map(([t,a])=>'<details><summary>'+t+' ('+a.length+')</summary>'+(a.length?a.map(p=>'<div class=\"player rule\"><span class=\"mark\" aria-hidden=\"true\">'+(a===missing?'\u25cb':'\u2713')+'</span><span>'+person(p)+' \u00b7 '+esc(p.division)+'</span></div>').join(''):'<p>No players in this group.</p>')+'</details>').join('')+\n '<p>This count includes late registrations and any paper attendance still awaiting review.</p>'+btn('Refresh totals','report')+btn('Back to desk','start','primary'),'DIRECTOR VIEW')\n $('session').onchange=()=>{reportDay=$('session').value;handle('report')}\n}\nfunction api(action,x={}){\n return new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(e=>no(new Error(e.message))).deskRequest({test:testing,action,day:day(),...x}))\n}\nasync function handle(a){\n if(busy)return;busy=true;const ver=epoch;\n const call=async(...args)=>{const r=await api(...args);if(ver!==epoch)throw Error('Expired');return r};\n const val=id=>$(id).value.trim();\n const pair=(f,l)=>{const first=val(f),last=val(l);if(![first,last].every(s=>/^[\\p{L}][\\p{L}\\p{M}.\u2019' -]*$/u.test(s)))throw Error('Enter both first and last names.');return {first,last}};\n $('msg').textContent='Please wait\u2026';app.querySelectorAll('button').forEach(b=>b.disabled=true)\n try{\n switch(a){\n case 'start':if(requestId&&!demo)await call('cancel',{requestId});start();break;\n case 'find':{\n const entered=pair('first','last');\n const p=await call('lookup',entered);\n if(!p){$('msg').textContent='Check the spelling. If the player isn\u2019t on the roster, select Guest / Walk-in.';break}\n if(players.some(r=>person(r)===person(p)))throw Error('That player is already listed.');\n players.push(p);confirmScreen();break}\n case 'walk':walk(val('first'),val('last'),$('division')?.value);break;\n case 'new':players=[{...pair('first','last'),division:val('division'),walk:true}];confirmScreen();break;\n case 'sibling':sibling();break;\n case 'confirm':confirmScreen();break;\n case 'sign':{\n const alt=!$('other')||$('other').checked;\n const adult=alt?Object.values(pair('af','al')).join(' '):players[0].guardian;\n const msg=await call('save',{players,adult,role:alt?'Other adult':'Guardian',confirm:$('agree').checked});finish(msg);break}\n case 'report':reportDay=reportDay||dates.filter(x=>x<=day()).pop()||dates[0];report(await call('report'),reportDay);break;\n} }catch(e){if(ver===epoch)$('msg').textContent=e.name==='TypeError'||e.name==='TimeoutError'||e.name==='SyntaxError'?'Connection interrupted. Check attendance before retrying.':e.message}\n finally{busy=false;app.querySelectorAll('button').forEach(b=>b.disabled=false);if($('msg').textContent==='Please wait\u2026')$('msg').textContent=''}\n}\nfunction validEndpoint(s){return /^[A-Za-z0-9_-]{25,150}$/.test(s)}\napp.addEventListener('submit',e=>{e.preventDefault();handle(e.target.id==='walk'?'new':e.target.id)});\napp.addEventListener('click',e=>{if(e.target.dataset.act)handle(e.target.dataset.act)});\napp.addEventListener('input',resetClock);\nwindow.addEventListener('pageshow',e=>{if(e.persisted)openDesk()});\nopenDesk();</script></body></html>"}
