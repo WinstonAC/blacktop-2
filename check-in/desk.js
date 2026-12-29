@@ -2,7 +2,7 @@ const testing=false;
 'use strict';
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const app=$('app'),group=['Biddy (4-7)','Junior (8-11)','Older (12-14)'];
-const dates=Array.from({length:15},(_,i)=>new Date(Date.UTC(2026,11,5+7*i)).toISOString().slice(0,10));
+const dates=Array.from({length:15},(_,i)=>new Date(Date.UTC(2026,11,5+7*i)).toISOString().slice(0,10)).filter(d=>d!=='2026-12-26');
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
 const label=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
 const samples=[];
@@ -28,8 +28,11 @@ function openDesk(){
 }
 function start(){
  players=[];requestId='';
- sessionDate=dates.includes(today())?today():'';
- view('Player check-in','<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Guest / Walk-in','walk'),label(today())+' · ET')
+ const now=today();
+ sessionDate=dates.find(d=>d>=now)||'';
+ if(!day())return view('Season complete','<p>There are no more scheduled practices this season.</p>');
+ if(day()!==now)return view('Next practice','<p>Check-in opens on '+label(day())+' (Eastern time).</p>','PLAYER CHECK-IN');
+ view('Player check-in','<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Guest / Walk-in','walk'),label(now)+' · ET')
 }
 function sibling(){
  view('Add a sibling',list()+'<form id="find">'+field('Sibling’s first name','first')+field('Last name','last')+(demo?divisions:'')+submit(demo?'Continue':'Find sibling')+'</form>'+btn('Back','confirm'))
@@ -40,24 +43,16 @@ function walk(first='',last='',division=''){
 }
 function confirmScreen(){
  const g=players[0]?.guardian,known=g&&players.every(p=>p.guardian===g)&&!g.includes('&')&&g.trim().includes(' ');
- const options=dates.filter(d=>d<=today()).reverse().map(d=>'<option value="'+d+'" '+(day()===d?'selected':'')+'>'+label(d)+(d===today()?' (today)':'')+'</option>').join('');
  view('Confirm check-in',list()+(g?'<p>Parent on file: <strong>'+esc(g)+'</strong></p>':'')+(!players[0].walk&&players.length<8?btn('+ Add sibling','sibling','link'):'')+
- '<form id="sign"><label>Session date<select id="when" required><option value="">Choose a Saturday</option>'+options+'</select></label><div id="records"></div></form>'+btn('Cancel','start'),'PLAYER CHECK-IN')
- function change(){
-  sessionDate=$('when').value;
-  const past=day()!==today();
-  $('records').innerHTML=!day()?'<p>Choose the date the player attended. Nothing has been saved.</p>':
-   (past?'<p class="notice">Earlier session · Staff entry from attendance records</p>':(known?'<label class="check"><input type="checkbox" id="other"><span>I’m someone other than '+esc(g)+'</span></label>':''))+
-   '<div id="names">'+field(past?'Drop-off adult’s first name':'Your first name','af')+field(past?'Drop-off adult’s last name':'Your last name','al')+'</div><label class="check"><input type="checkbox" id="agree" required><span id="statement"></span></label>'+submit((past?'Record attendance for ':'Check in for ')+label(day()));
-  if(!day())return;
-  function update(){
-   const other=past||!known||$('other').checked;
-   $('names').hidden=!other;$('af').required=$('al').required=!!other;$('agree').checked=false;
-   $('statement').textContent=past?'I verified attendance and the drop-off adult for '+label(day())+' from the records.':other?'I confirm today’s drop-off. My typed name is my signature.':'I am '+g+' and I confirm today’s drop-off.';
-  }
-  if($('other'))$('other').onchange=update;update()
+ '<form id="sign"><label>Session date<strong> '+label(day())+' (today)</strong></label><div id="records"></div></form>'+btn('Cancel','start'),'PLAYER CHECK-IN')
+ $('records').innerHTML=(known?'<label class="check"><input type="checkbox" id="other"><span>I’m someone other than '+esc(g)+'</span></label>':'')+
+  '<div id="names">'+field('Your first name','af')+field('Your last name','al')+'</div><label class="check"><input type="checkbox" id="agree" required><span id="statement"></span></label>'+submit('Check in for '+label(day()));
+ function update(){
+  const other=!known||$('other').checked;
+  $('names').hidden=!other;$('af').required=$('al').required=!!other;$('agree').checked=false;
+  $('statement').textContent=other?'I confirm today’s drop-off. My typed name is my signature.':'I am '+g+' and I confirm today’s drop-off.';
  }
- $('when').onchange=change;change()
+ if($('other'))$('other').onchange=update;update()
 }
 function finish(s){
  players=[];requestId='';family='';
@@ -74,6 +69,7 @@ async function handle(a){
  const pair=(f,l)=>{const first=val(f),last=val(l);if(![first,last].every(s=>/^[\p{L}][\p{L}\p{M}.’' -]*$/u.test(s)))throw Error('Enter both first and last names.');return {first,last}};
  $('msg').textContent='Please wait…';app.querySelectorAll('button,select,input').forEach(b=>b.disabled=true)
  try{
+ if(a!=='start'&&day()!==today())return start();
  switch(a){
  case 'start':if(requestId&&!demo)await call('cancel',{requestId});start();break;
  case 'find':{
@@ -89,7 +85,7 @@ async function handle(a){
  case 'sign':{
  const alt=!$('other')||$('other').checked;
  const adult=alt?Object.values(pair('af','al')).join(' '):players[0].guardian;
- const msg=await call('save',{players,adult,historical:day()!==today(),role:day()!==today()?'Staff record':alt?'Other adult':'Guardian',confirm:$('agree').checked});finish(msg+' · '+label(day()));break}
+ const msg=await call('save',{players,adult,historical:false,role:alt?'Other adult':'Guardian',confirm:$('agree').checked});finish(msg+' · '+label(day()));break}
 } }catch(e){if(ver===epoch)$('msg').textContent=e.name==='TypeError'||e.name==='TimeoutError'||e.name==='SyntaxError'?'Connection interrupted. Check attendance before retrying.':e.message}
  finally{busy=false;app.querySelectorAll('button,select,input').forEach(b=>b.disabled=false);if($('msg').textContent==='Please wait…')$('msg').textContent=''}
 }
@@ -97,5 +93,11 @@ function validEndpoint(s){return /^[A-Za-z0-9_-]{25,150}$/.test(s)}
 app.addEventListener('submit',e=>{e.preventDefault();handle(e.target.id==='walk'?'new':e.target.id)});
 app.addEventListener('click',e=>{if(e.target.dataset.act)handle(e.target.dataset.act)});
 app.addEventListener('input',resetClock);
+let displayedDate=today();
+function refreshDate(){
+ if(!busy&&displayedDate!==today()){displayedDate=today();openDesk()}
+}
+document.addEventListener('visibilitychange',refreshDate);
+setInterval(refreshDate,30000);
 window.addEventListener('pageshow',e=>{if(e.persisted)openDesk()});
 openDesk();
