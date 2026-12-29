@@ -26,13 +26,17 @@ function view(title,body,tag='FRONT DESK'){
 function openDesk(){
  demo=false;admin=!testing;token='private';endpoint=family=requestId='';players=[];clearTimeout(timer);start()
 }
+function practiceDate(){
+ const open=day()===today();
+ return '<label>Session date<select id="when"><option value="'+day()+'">'+label(day())+(open?' (today)':'')+'</option></select></label>'+
+  (open?'':'<p class="notice">Check-in opens on '+label(day())+' (Eastern time).</p>')
+}
 function start(){
  players=[];requestId='';
- const now=today();
+ const now=today();displayedDate=now;
  sessionDate=dates.find(d=>d>=now)||'';
  if(!day())return view('Season complete','<p>There are no more scheduled practices this season.</p>');
- if(day()!==now)return view('Next practice','<p>Check-in opens on '+label(day())+' (Eastern time).</p>','PLAYER CHECK-IN');
- view('Player check-in','<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Guest / Walk-in','walk'),label(now)+' · ET')
+ view('Player check-in',practiceDate()+'<form id="find">'+field('Player’s first name','first')+field('Last name','last')+submit('Find player →')+'</form>'+btn('Guest / Walk-in','walk'),day()===now?'TODAY · ET':'NEXT PRACTICE')
 }
 function sibling(){
  view('Add a sibling',list()+'<form id="find">'+field('Sibling’s first name','first')+field('Last name','last')+(demo?divisions:'')+submit(demo?'Continue':'Find sibling')+'</form>'+btn('Back','confirm'))
@@ -44,7 +48,8 @@ function walk(first='',last='',division=''){
 function confirmScreen(){
  const g=players[0]?.guardian,known=g&&players.every(p=>p.guardian===g)&&!g.includes('&')&&g.trim().includes(' ');
  view('Confirm check-in',list()+(g?'<p>Parent on file: <strong>'+esc(g)+'</strong></p>':'')+(!players[0].walk&&players.length<8?btn('+ Add sibling','sibling','link'):'')+
- '<form id="sign"><label>Session date<strong> '+label(day())+' (today)</strong></label><div id="records"></div></form>'+btn('Cancel','start'),'PLAYER CHECK-IN')
+ '<form id="sign">'+practiceDate()+'<div id="records"></div></form>'+btn('Cancel','start'),'PLAYER CHECK-IN')
+ if(day()!==today())return;
  $('records').innerHTML=(known?'<label class="check"><input type="checkbox" id="other"><span>I’m someone other than '+esc(g)+'</span></label>':'')+
   '<div id="names">'+field('Your first name','af')+field('Your last name','al')+'</div><label class="check"><input type="checkbox" id="agree" required><span id="statement"></span></label>'+submit('Check in for '+label(day()));
  function update(){
@@ -69,7 +74,7 @@ async function handle(a){
  const pair=(f,l)=>{const first=val(f),last=val(l);if(![first,last].every(s=>/^[\p{L}][\p{L}\p{M}.’' -]*$/u.test(s)))throw Error('Enter both first and last names.');return {first,last}};
  $('msg').textContent='Please wait…';app.querySelectorAll('button,select,input').forEach(b=>b.disabled=true)
  try{
- if(a!=='start'&&day()!==today())return start();
+ if(displayedDate!==today()||!day()||(a==='sign'&&day()!==today()))return start();
  switch(a){
  case 'start':if(requestId&&!demo)await call('cancel',{requestId});start();break;
  case 'find':{
